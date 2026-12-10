@@ -27,3 +27,6 @@ backups/
 logs/
 startup-error.txt
 loadtest.exe
+
+# build/ papkasi yuklanmaydi (boshqa PC da make build qilinadi)
+build/

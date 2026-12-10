@@ -1,8 +1,15 @@
-.PHONY: build buildWin run dev ui-dev install-dev
+.PHONY: build buildWin run dev ui-dev install-dev push update
 
+# build/ ichiga Ubuntu (linux/amd64) uchun: server, web/dist, migrations/*.sql, fonts
 build:
-	cd backend && go build -v -o ../server.exe ./cmd/server
+	rm -rf build
+	mkdir -p build/web build/migrations
+	cd backend && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -v -trimpath -ldflags="-s -w" -o ../build/server ./cmd/server
 	cd web && npm run build
+	cp -r web/dist build/web/dist
+	cp backend/internal/db/migrations/*.sql build/migrations/
+	cp -r backend/fonts build/fonts
+	cp .env.example build/.env.example
 
 buildWin:
 	cd backend && GOOS=windows GOARCH=amd64 go build -v -o ../server.exe ./cmd/server
@@ -19,5 +26,16 @@ install-dev:
 # Backend (server) + Vite web in one terminal (first time: make install-dev)
 dev:
 	npm run dev
+
+# Barcha o'zgarishlarni GitHub'ga yuklash. Xabar: make push m="izoh"
+m ?= update $(shell date +"%Y-%m-%d %H:%M")
+push:
+	git add -A
+	@git diff --cached --quiet && echo "Commit uchun o'zgarish yo'q" || git commit -m "$(m)"
+	git push
+
+# GitHub'dan yangilarini olish
+update:
+	git pull --rebase --autostash
 
 .DEFAULT_GOAL := dev
