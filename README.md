@@ -7,4 +7,4 @@ Ishlab chiqarishni nazorat qilish tizimi. Reja: [REJA.md](REJA.md). Keyinga qold
 - `mobile/` Android, Kotlin (operator)
 - `docs/` hujjatlar
 
-Ishga tushirish (backend): `.env.example` dan `.env` yarating, PostgreSQL'da `mes` bazasini yarating, keyin `cd backend && go run ./cmd/server`.
+Ishga tushirish (backend): `.env.example` dan `.env` yarating, keyin `cd backend && go run ./cmd/server`. `mes` bazasi (`DB_NAME`) bo'lmasa, server uni o'zi yaratadi (foydalanuvchida `CREATEDB` huquqi bo'lishi kerak).

@@ -11,6 +11,10 @@
 - `S` — `Pixel_8` emulator cold boot
 - `Ctrl+C` — hammasini to'xtatish
 
+## To'xtatish
+
+Boshqa terminaldan `make stop` — shu loyihaning backend va web processlarini to'xtatadi (`make dev`, `make run`, `make ui-dev` bilan ishga tushirilganlar). Emulator va o'rnatilgan server xizmatiga tegmaydi.
+
 ## Release Build
 
 `O` bosilganda:

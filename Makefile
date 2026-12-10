@@ -1,4 +1,4 @@
-.PHONY: build buildWin run dev ui-dev install-dev push update
+.PHONY: build buildWin run dev ui-dev install-dev push update stop
 
 # build/ ichiga Ubuntu (linux/amd64) uchun: server, web/dist, migrations/*.sql, fonts
 build:
@@ -26,6 +26,10 @@ install-dev:
 # Backend (server) + Vite web in one terminal (first time: make install-dev)
 dev:
 	npm run dev
+
+# Backend va web processlarini to'xtatish
+stop:
+	node scripts/stop.mjs
 
 # Barcha o'zgarishlarni GitHub'ga yuklash. Xabar: make push m="izoh"
 m ?= update $(shell date +"%Y-%m-%d %H:%M")

@@ -28,8 +28,13 @@ type LocalPrintJob struct {
 
 func LocalInstalledPrinters() ([]LocalPrinter, string, error) {
 	hostname, _ := os.Hostname()
-	if runtime.GOOS != "windows" {
-		return nil, hostname, errors.New("mahalliy printerlar faqat Windows serverda ko'rinadi")
+	switch runtime.GOOS {
+	case "linux":
+		printers, err := listCupsPrinters()
+		return printers, hostname, err
+	case "windows":
+	default:
+		return nil, hostname, errors.New("mahalliy printerlar faqat Ubuntu yoki Windows serverda ko'rinadi")
 	}
 
 	printers, err := listWindowsPrinters()

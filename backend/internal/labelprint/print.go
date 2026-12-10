@@ -71,7 +71,7 @@ func PreviewPNG(t Template, data map[string]any) ([]byte, error) {
 	return encodePNG(rotateImage90CW(dec))
 }
 
-// Print labelni chizadi, TSPL/ZPL payload yasaydi va Windows spooler orqali yuboradi.
+// Print labelni chizadi, TSPL/ZPL payload yasaydi va spooler (Windows yoki CUPS) orqali yuboradi.
 // Xatosiz qaytsa, topshiriq spooler tomonidan qabul qilingan (bloklanmagan) bo'ladi.
 func Print(j Job) (Result, error) {
 	res := Result{}
@@ -80,9 +80,6 @@ func Print(j Job) (Result, error) {
 		return res, errors.New("printer nomi bo'sh")
 	}
 	fileSink := IsLabelFileSink(printerName)
-	if runtime.GOOS != "windows" && !fileSink {
-		return res, errors.New("chop etish faqat Windows serverda ishlaydi")
-	}
 	copies := j.Copies
 	if copies < 1 {
 		copies = 1
@@ -141,6 +138,7 @@ func Print(j Job) (Result, error) {
 	}
 
 	subStart := time.Now()
+	// Linux'da LocalPrinterJobs yo'q, shuning uchun bu u yerda hech narsa qilmaydi.
 	if n, _ := cancelStuckJobs(printerName); n > 0 {
 		_ = n
 	}
@@ -149,7 +147,11 @@ func Print(j Job) (Result, error) {
 		return res, fmt.Errorf("spool: %w", err)
 	}
 	res.SpoolJobID = id
-	if err := verifySpoolJob(printerName, id); err != nil {
+	verify := verifySpoolJob
+	if runtime.GOOS == "linux" {
+		verify = waitCupsJob
+	}
+	if err := verify(printerName, id); err != nil {
 		res.SubmitMs = time.Since(subStart).Milliseconds()
 		return res, fmt.Errorf("spool: %w", err)
 	}

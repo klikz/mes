@@ -78,7 +78,7 @@ export default function Printers() {
         actions={manage && <Button onClick={() => open({ line_id: lines.data?.[0]?.id ?? 0, printer_name: '', label_template_id: templates.data?.[0]?.id ?? 0, print_language: 'tspl' })}>+ Bog'lama qo'shish</Button>}
       />
       <p className="mb-3 max-w-3xl text-sm text-slate-500">
-        Liniya → server kompyuteriga o'rnatilgan Windows printer → label shabloni. Bir liniyada bir nechta bog'lama bo'lishi mumkin (operator mobil ilovada tanlaydi),
+        Liniya → server kompyuteriga o'rnatilgan printer → label shabloni. Bir liniyada bir nechta bog'lama bo'lishi mumkin (operator mobil ilovada tanlaydi),
         bitta printer esa bir nechta liniyaga ulanishi mumkin.
       </p>
       {error && !form && <div className="mb-3"><ErrorMsg error={error} /></div>}
@@ -140,7 +140,7 @@ export default function Printers() {
                 ))}
               </Select>
             </Field>
-            <Field label="Printer (serverdagi Windows printerlar)">
+            <Field label="Printer (serverga o'rnatilgan printerlar)">
               {manual ? (
                 <Input value={form.printer_name} onChange={(e) => setForm({ ...form, printer_name: e.target.value })} placeholder="Printer nomi" />
               ) : (

@@ -333,6 +333,13 @@ func renderLabelImage(template Template, definition labelDefinition, data map[st
 	return dc.Image(), nil
 }
 
+// Ubuntu shriftlari; Liberation o'lchamlari Arial bilan bir xil.
+const (
+	linuxSansFont     = "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"
+	linuxMonoFont     = "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf"
+	linuxFallbackFont = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+)
+
 func firstExistingFont(paths ...string) string {
 	for _, path := range paths {
 		if _, err := os.Stat(path); err == nil {
@@ -354,27 +361,30 @@ func resolveBundledFont(relPath string) string {
 }
 
 func isConsolaFontPath(fontPath string) bool {
-	return strings.Contains(strings.ToLower(filepath.Base(fontPath)), "consola")
+	return strings.HasPrefix(strings.ToLower(filepath.Base(fontPath)), "consola")
 }
 
 func resolveLabelFontFamily(fontFamily string) string {
 	switch strings.ToLower(strings.TrimSpace(fontFamily)) {
 	case "segoe":
-		return firstExistingFont(`C:\Windows\Fonts\segoeui.ttf`)
+		return firstExistingFont(`C:\Windows\Fonts\segoeui.ttf`, linuxSansFont, linuxFallbackFont)
 	case "tahoma":
-		return firstExistingFont(`C:\Windows\Fonts\tahoma.ttf`)
+		return firstExistingFont(`C:\Windows\Fonts\tahoma.ttf`, linuxSansFont, linuxFallbackFont)
 	case "calibri":
-		return firstExistingFont(`C:\Windows\Fonts\calibri.ttf`)
+		return firstExistingFont(`C:\Windows\Fonts\calibri.ttf`, linuxSansFont, linuxFallbackFont)
 	case "consola":
 		return firstExistingFont(
 			resolveBundledFont("consola/CONSOLA.TTF"),
 			resolveBundledFont("consola/consola.ttf"),
 			`C:\Windows\Fonts\consola.ttf`,
+			// Consolas yo'q bo'lsa (Ubuntu) — unga o'xshash ochiq shrift (OFL)
+			resolveBundledFont("inconsolata/Inconsolata-Regular.ttf"),
+			linuxMonoFont,
 		)
 	case "arial":
-		return firstExistingFont(`C:\Windows\Fonts\arial.ttf`)
+		return firstExistingFont(`C:\Windows\Fonts\arial.ttf`, linuxSansFont, linuxFallbackFont)
 	default:
-		return firstExistingFont(`C:\Windows\Fonts\arial.ttf`)
+		return firstExistingFont(`C:\Windows\Fonts\arial.ttf`, linuxSansFont, linuxFallbackFont)
 	}
 }
 
@@ -391,6 +401,8 @@ func findWindowsFont() string {
 			`C:\Windows\Fonts\arial.ttf`,
 			`C:\Windows\Fonts\segoeui.ttf`,
 			`C:\Windows\Fonts\tahoma.ttf`,
+			linuxSansFont,
+			linuxFallbackFont,
 		}
 		for _, path := range candidates {
 			if _, err := os.Stat(path); err == nil {
@@ -417,6 +429,11 @@ func resolveLabelFontPath(fontPath, fontWeight string) string {
 		return fontPath
 	}
 	if fontWeight == "bold" {
+		// Liberation va DejaVu shriftlarida qalin variant nomi boshqacha tuziladi
+		stem := strings.TrimSuffix(strings.TrimSuffix(fontPath, ".ttf"), "-Regular")
+		if bold := firstExistingFont(stem + "-Bold.ttf"); bold != "" {
+			return bold
+		}
 		dir := filepath.Dir(fontPath)
 		base := strings.TrimSuffix(filepath.Base(fontPath), filepath.Ext(fontPath))
 		for _, boldName := range []string{base + "bd.ttf", base + "b.ttf", "arialbd.ttf"} {

@@ -105,6 +105,12 @@ func DetectPrinterLanguage(printerName string) (language string, driverName stri
 		return language, driverName, reason
 	}
 
+	if runtime.GOOS == "linux" && printerName != "" {
+		language, driverName, reason = detectCupsLanguage(printerName)
+		storePrinterLanguageCache(printerName, language, driverName, reason)
+		return language, driverName, reason
+	}
+
 	if runtime.GOOS != "windows" || printerName == "" {
 		return language, driverName, reason
 	}

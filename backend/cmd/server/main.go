@@ -87,9 +87,15 @@ func chdirToExe() {
 func connectWithRetry(ctx context.Context, cfg *config.Config, log zerolog.Logger) (*pgxpool.Pool, error) {
 	deadline := time.Now().Add(3 * time.Minute)
 	for {
-		pool, err := db.ConnectN(ctx, cfg.DSN(), int32(cfg.DBMaxConns))
+		created, err := db.EnsureDatabase(ctx, cfg.DSN())
+		if created {
+			log.Info().Str("baza", cfg.DBName).Msg("baza yo'q edi, yangisi yaratildi")
+		}
 		if err == nil {
-			return pool, nil
+			var pool *pgxpool.Pool
+			if pool, err = db.ConnectN(ctx, cfg.DSN(), int32(cfg.DBMaxConns)); err == nil {
+				return pool, nil
+			}
 		}
 		if time.Now().After(deadline) || ctx.Err() != nil {
 			return nil, err
