@@ -1,6 +1,6 @@
 .PHONY: build buildWin run dev ui-dev install-dev push update stop
 
-# build/ ichiga Ubuntu (linux/amd64) uchun: server, web/dist, migrations/*.sql, fonts
+# build/ ichiga Ubuntu (linux/amd64) uchun: server, web/dist, migrations/*.sql, fonts, .env
 build:
 	rm -rf build
 	mkdir -p build/web build/migrations
@@ -10,6 +10,7 @@ build:
 	cp backend/internal/db/migrations/*.sql build/migrations/
 	cp -r backend/fonts build/fonts
 	cp .env.example build/.env.example
+	cp .env build/.env
 
 buildWin:
 	cd backend && GOOS=windows GOARCH=amd64 go build -v -o ../server.exe ./cmd/server
