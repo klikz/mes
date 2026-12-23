@@ -1,5 +1,7 @@
 package uz.premier.mes
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -54,10 +56,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
+import java.io.File
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
 
@@ -126,6 +131,45 @@ fun Banner(text: String, color: Color) {
     }
 }
 
+/**
+ * Tizim kamerasi orqali yuz rasmini suratga oladi: fayl cache/faces papkasiga yoziladi,
+ * URI FileProvider orqali beriladi. Qaytgan qiymat — kamerani ochuvchi lambda.
+ */
+@Composable
+fun rememberFaceCamera(onPhoto: (File) -> Unit): () -> Unit {
+    val context = LocalContext.current
+    var pending by remember { mutableStateOf<File?>(null) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val f = pending
+        pending = null
+        if (ok && f != null && f.exists() && f.length() > 0) onPhoto(f) else runCatching { f?.delete() }
+    }
+    return {
+        val dir = File(context.cacheDir, "faces").apply { mkdirs() }
+        val f = File(dir, "face_${System.currentTimeMillis()}.jpg")
+        pending = f
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", f)
+        launcher.launch(uri)
+    }
+}
+
+/** Yuborilmoqda holati va server xatosi (yuz oqimi uchun umumiy qism). */
+@Composable
+fun FaceStatus(s: UiState, vm: AppViewModel) {
+    if (s.faceUploading) {
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 3.dp)
+            Text("  Yuborilmoqda…", fontSize = 16.sp, color = Grey)
+        }
+    }
+    s.faceError?.let { err ->
+        Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(err, color = Red, fontSize = 16.sp, textAlign = TextAlign.Center)
+            TextButton(onClick = vm::dismissFaceError) { Text("Yopish", fontSize = 15.sp) }
+        }
+    }
+}
+
 // ---------- ildiz ----------
 
 @Composable
@@ -183,6 +227,12 @@ fun LoginScreen(s: UiState, vm: AppViewModel) {
                     BigButton("KIRISH", Modifier.fillMaxWidth(), enabled = !s.busy && s.online && login.isNotBlank() && password.isNotEmpty()) {
                         vm.login(login.trim(), password)
                     }
+                    Spacer(Modifier.height(16.dp))
+                    val openFaceCamera = rememberFaceCamera { file -> vm.faceLogin(file) }
+                    SecondaryButton("📷 YUZ BILAN KIRISH", Modifier.fillMaxWidth(), enabled = !s.busy && !s.faceUploading && s.online) {
+                        openFaceCamera()
+                    }
+                    FaceStatus(s, vm)
                 }
             }
         }
@@ -224,6 +274,11 @@ fun AcceptOverlay(s: UiState, a: AcceptInfo, vm: AppViewModel) {
                     visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
                 val ready = login.isNotBlank() && password.isNotEmpty() && !s.busy && s.online
                 BigButton("QABUL QILISH", Modifier.fillMaxWidth(), color = Green, enabled = ready && a.can_accept) { vm.accept(login.trim(), password) }
+                val openFaceCamera = rememberFaceCamera { file -> vm.faceAccept(file) }
+                SecondaryButton("📷 YUZ BILAN QABUL QILISH", Modifier.fillMaxWidth(), enabled = !s.busy && !s.faceUploading && s.online && a.can_accept) {
+                    openFaceCamera()
+                }
+                FaceStatus(s, vm)
                 if (!shiftEnd) {
                     if (rejecting) {
                         OutlinedTextField(note, { note = it }, label = { Text("Rad etish sababi") }, modifier = Modifier.fillMaxWidth())

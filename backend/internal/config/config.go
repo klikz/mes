@@ -38,6 +38,12 @@ type Config struct {
 	BackupIntervalHours int
 	BackupKeepDays      int
 	PGDumpPath          string
+
+	// Yuz tanish (mobil avtorizatsiya va liniya qabul qilishi)
+	FaceServiceURL     string  // Python face-service manzili
+	FaceMatchThreshold float64 // 1:N moslik chegarasi (kosinus o'xshashligi, 0-1)
+	FaceMaxImages      int     // foydalanuvchi uchun saqlanadigan maksimal rasm soni
+	FaceDir            string  // yuz rasmlari saqlanadigan papka
 }
 
 // Load .env faylini joriy papkadan yuqoriga qarab qidiradi va sozlamalarni o'qiydi.
@@ -69,6 +75,10 @@ func Load() (*Config, error) {
 	c.BackupIntervalHours = getInt("BACKUP_INTERVAL_HOURS", 6)
 	c.BackupKeepDays = getInt("BACKUP_KEEP_DAYS", 14)
 	c.PGDumpPath = get("PG_DUMP_PATH", "")
+	c.FaceServiceURL = get("FACE_SERVICE_URL", "http://127.0.0.1:8090")
+	c.FaceMatchThreshold = getFloat("FACE_MATCH_THRESHOLD", 0.40)
+	c.FaceMaxImages = getInt("FACE_MAX_IMAGES", 5)
+	c.FaceDir = get("FACE_DIR", "data/faces")
 
 	var missing []string
 	if c.DBUser == "" {
@@ -133,6 +143,18 @@ func getInt(key string, def int) int {
 	}
 	n, err := strconv.Atoi(v)
 	if err != nil || n <= 0 {
+		return def
+	}
+	return n
+}
+
+func getFloat(key string, def float64) float64 {
+	v := strings.TrimSpace(os.Getenv(key))
+	if v == "" {
+		return def
+	}
+	n, err := strconv.ParseFloat(v, 64)
+	if err != nil || n <= 0 || n >= 1 {
 		return def
 	}
 	return n

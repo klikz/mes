@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.File
 import java.io.IOException
 import java.time.OffsetDateTime
 import java.util.UUID
@@ -30,6 +31,9 @@ data class UiState(
     val copies: Int = 1,
     val bindingId: Long = 0,
     val clockOffsetMs: Long = 0,
+    // Yuz bilan kirish/qabul oqimi
+    val faceUploading: Boolean = false,
+    val faceError: String? = null,
 )
 
 fun isoMs(iso: String): Long = try {
@@ -39,6 +43,11 @@ fun isoMs(iso: String): Long = try {
 }
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
+    companion object {
+        /** Yuz uchun rasm hajmi chegarasi: 10 MB. */
+        const val MAX_FACE_IMAGE_BYTES = 10L * 1024 * 1024
+    }
+
     private val store = Store(app)
     private val api = Api({ store.serverUrl.ifBlank { BuildConfig.SERVER_URL } }) { store.token }
     private val _ui = MutableStateFlow(
@@ -131,7 +140,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun setToken(r: LoginResp) {
         store.token = r.token
         store.userName = r.user.display_name
-        _ui.update { it.copy(token = r.token, userName = r.user.display_name, message = null) }
+        _ui.update { it.copy(token = r.token, userName = r.user.display_name, message = null, faceError = null) }
     }
 
     fun login(login: String, password: String) = act {
@@ -148,6 +157,57 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun accept(login: String, password: String) = act {
         setToken(api.accept(_ui.value.lineId, login, password))
     }
+
+    // ---------- yuz bilan kirish / qabul qilish ----------
+
+    /** Kamera faylini o'qiydi: 10 MB dan katta bo'lmasligini tekshiradi. */
+    private fun readFaceImage(file: File): ByteArray {
+        if (!file.exists() || file.length() == 0L) throw ApiException(0, "", "Rasm o'qilmadi")
+        if (file.length() > MAX_FACE_IMAGE_BYTES) throw ApiException(0, "", "Rasm juda katta")
+        return file.readBytes()
+    }
+
+    /** Yuz bilan kirish: parol bilan kirish kabi seansni ham boshlaydi. */
+    fun faceLogin(file: File) {
+        viewModelScope.launch {
+            _ui.update { it.copy(faceUploading = true, faceError = null) }
+            try {
+                val bytes = readFaceImage(file)
+                setToken(api.faceLogin(bytes))
+                try {
+                    api.sessionStart(_ui.value.lineId, key())
+                } catch (e: Exception) {
+                    localLogout()
+                    throw e
+                }
+            } catch (e: Exception) {
+                _ui.update { it.copy(faceError = ioMessage(e)) }
+            } finally {
+                _ui.update { it.copy(faceUploading = false) }
+                runCatching { file.delete() }
+            }
+            refresh()
+        }
+    }
+
+    /** Yuz bilan qabul qilish: muvaffaqiyatda token saqlanadi va qabul oynasi yopiladi. */
+    fun faceAccept(file: File) {
+        viewModelScope.launch {
+            _ui.update { it.copy(faceUploading = true, faceError = null) }
+            try {
+                val bytes = readFaceImage(file)
+                setToken(api.faceAccept(_ui.value.lineId, bytes))
+            } catch (e: Exception) {
+                _ui.update { it.copy(faceError = ioMessage(e)) }
+            } finally {
+                _ui.update { it.copy(faceUploading = false) }
+                runCatching { file.delete() }
+            }
+            refresh()
+        }
+    }
+
+    fun dismissFaceError() = _ui.update { it.copy(faceError = null) }
 
     fun reject(login: String, password: String, note: String) = act {
         api.reject(_ui.value.lineId, login, password, note)

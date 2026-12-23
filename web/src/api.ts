@@ -161,6 +161,25 @@ export interface User {
   line_ids: number[]
 }
 
+export interface FaceQuality {
+  detected: boolean
+  pass: boolean
+  reasons: string[]
+  faces: number
+  score: number
+  blur: number
+  brightness: number
+  face_ratio: number
+  yaw: number
+  pitch: number
+  roll: number
+}
+export interface UserFace {
+  id: number
+  created_at: string
+  quality: FaceQuality
+}
+
 export async function download(path: string, filename: string) {
   const token = getToken()
   const res = await fetch('/api' + path, { headers: token ? { Authorization: 'Bearer ' + token } : {} })

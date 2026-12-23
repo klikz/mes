@@ -1,0 +1,18 @@
+[Unit]
+Description=MES face recognition service (InsightFace + MiniFASNetV2)
+After=network.target
+
+[Service]
+Type=simple
+# User/WorkingDirectory ni o'z serveringizga moslang (odatda /opt/mes/face-service)
+User=mes
+WorkingDirectory=/opt/mes/face-service
+ExecStart=/opt/mes/face-service/.venv/bin/uvicorn app:app --host 127.0.0.1 --port 8090
+Restart=always
+RestartSec=3
+Environment=FACE_HOST=127.0.0.1
+Environment=FACE_PORT=8090
+# Loglar: journalctl -u mes-face
+
+[Install]
+WantedBy=multi-user.target

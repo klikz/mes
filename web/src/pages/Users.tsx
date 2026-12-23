@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { get, post, put, type Level, type PermDef, type User } from '../api'
+import { del, get, post, put, upload, type Level, type PermDef, type User, type UserFace } from '../api'
 import { useAuth } from '../auth'
 import { Badge, Button, Checkbox, ErrorMsg, Field, Input, Loading, Modal, PageHeader, Select, Table, Td } from '../components/ui'
 
@@ -26,6 +26,7 @@ export default function Users() {
   const defs = useQuery({ queryKey: ['perm-defs'], queryFn: () => get<PermDef[]>('/meta/permissions') })
   const lines = useQuery({ queryKey: ['meta-lines'], queryFn: () => get<{ id: number; code: string; name: string }[]>('/meta/lines') })
   const [form, setForm] = useState<Form | null>(null)
+  const [facesUser, setFacesUser] = useState<User | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const save = useMutation({
@@ -78,11 +79,18 @@ export default function Users() {
             <Td className="text-slate-500">{u.last_login_at ? new Date(u.last_login_at).toLocaleString('uz') : '—'}</Td>
             <Td>{u.is_active ? <Badge tone="green">Faol</Badge> : <Badge tone="red">Bloklangan</Badge>}</Td>
             <Td className="text-right">
-              {manage && !u.is_superadmin && (
-                <Button variant="secondary" onClick={() => edit(u)}>
-                  Tahrirlash
-                </Button>
-              )}
+              <div className="flex justify-end gap-2">
+                {manage && (
+                  <Button variant="secondary" onClick={() => setFacesUser(u)}>
+                    Yuz rasmlari
+                  </Button>
+                )}
+                {manage && !u.is_superadmin && (
+                  <Button variant="secondary" onClick={() => edit(u)}>
+                    Tahrirlash
+                  </Button>
+                )}
+              </div>
             </Td>
           </tr>
         ))}
@@ -174,6 +182,123 @@ export default function Users() {
           </form>
         </Modal>
       )}
+
+      {facesUser && <FacesModal user={facesUser} onClose={() => setFacesUser(null)} />}
     </div>
+  )
+}
+
+function qualityLabel(q: UserFace['quality']): { tone: 'green' | 'amber'; text: string } {
+  if (q?.pass) return { tone: 'green', text: `Yaxshi (ball: ${q.score.toFixed(2)})` }
+  const reason = q?.reasons?.length ? q.reasons.join('; ') : 'Sifat past'
+  return { tone: 'amber', text: reason }
+}
+
+function FacesModal({ user, onClose }: { user: User; onClose: () => void }) {
+  const qc = useQueryClient()
+  const facesQ = useQuery({
+    queryKey: ['user-faces', user.id],
+    queryFn: () => get<{ faces: UserFace[]; max: number }>(`/users/${user.id}/faces`),
+  })
+  const [uploading, setUploading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
+
+  const doUpload = async (file: File) => {
+    setError(null)
+    setUploading(true)
+    try {
+      await upload(`/users/${user.id}/faces`, file)
+      qc.invalidateQueries({ queryKey: ['user-faces', user.id] })
+    } catch (e: any) {
+      setError(e.message)
+    } finally {
+      setUploading(false)
+      if (fileRef.current) fileRef.current.value = ''
+    }
+  }
+
+  const doDelete = async (f: UserFace) => {
+    if (!window.confirm(`Rasm #${f.id} ni o'chirishni tasdiqlaysizmi?`)) return
+    setError(null)
+    try {
+      await del(`/users/${user.id}/faces/${f.id}`)
+      qc.invalidateQueries({ queryKey: ['user-faces', user.id] })
+    } catch (e: any) {
+      setError(e.message)
+    }
+  }
+
+  const faces = facesQ.data?.faces ?? []
+  const max = facesQ.data?.max ?? 5
+  const full = faces.length >= max
+
+  return (
+    <Modal title={`Yuz rasmlari — ${user.display_name}`} onClose={onClose}>
+      <div className="space-y-4">
+        <div className="flex items-center justify-between">
+          <div className="text-sm text-slate-500">
+            {facesQ.isLoading ? 'Yuklanmoqda…' : `${faces.length} / ${max} ta rasm`}
+          </div>
+          <div className="flex items-center gap-2">
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/jpeg,image/png"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0]
+                if (f) doUpload(f)
+              }}
+            />
+            <Button disabled={uploading || full || facesQ.isLoading} onClick={() => fileRef.current?.click()}>
+              {uploading ? 'Yuklanmoqda…' : "Rasm qo'shish"}
+            </Button>
+          </div>
+        </div>
+
+        {full && (
+          <div className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">
+            Maksimal {max} ta rasm qo'shilgan — yangi rasm qo'shish uchun avval birtasini o'chiring.
+          </div>
+        )}
+
+        {facesQ.isLoading ? (
+          <Loading />
+        ) : faces.length === 0 ? (
+          <div className="text-sm text-slate-500">Hozircha yuz rasmlari yo'q</div>
+        ) : (
+          <div className="divide-y divide-slate-100 rounded-md border border-slate-200 dark:divide-slate-800 dark:border-slate-700">
+            {faces.map((f) => {
+              const q = qualityLabel(f.quality)
+              return (
+                <div key={f.id} className="flex items-center justify-between gap-3 px-3 py-2">
+                  <div className="min-w-0">
+                    <div className="text-sm font-medium">Rasm #{f.id}</div>
+                    <div className="text-xs text-slate-500">
+                      Qo'shilgan: {new Date(f.created_at).toLocaleString('uz')}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Badge tone={q.tone}>{q.text}</Badge>
+                    <Button variant="danger" disabled={uploading} onClick={() => doDelete(f)}>
+                      O'chirish
+                    </Button>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+
+        <ErrorMsg error={error} />
+
+        <div className="flex justify-end">
+          <Button variant="secondary" onClick={onClose}>
+            Yopish
+          </Button>
+        </div>
+      </div>
+    </Modal>
   )
 }

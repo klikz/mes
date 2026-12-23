@@ -12,6 +12,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -175,6 +176,31 @@ class Api(private val baseUrl: () -> String, private val token: () -> String?) {
             }
         }
 
+    /** Multipart so'rov (rasm yuborish). Xato javoblarini request() uslubidagi ApiException ga o'giradi. */
+    private suspend fun multipart(path: String, parts: List<MultipartBody.Part>): String =
+        withContext(Dispatchers.IO) {
+            val body = MultipartBody.Builder().setType(MultipartBody.FORM).apply { parts.forEach { addPart(it) } }.build()
+            val b = Request.Builder().url(baseUrl().trimEnd('/') + "/api" + path).post(body)
+            http.newCall(b.build()).execute().use { r ->
+                val text = r.body?.string().orEmpty()
+                if (r.isSuccessful) return@use text
+                var code = ""
+                var msg = "Xatolik (${r.code})"
+                var data: JsonElement? = null
+                try {
+                    val o = AppJson.parseToJsonElement(text).jsonObject
+                    o["error"]?.jsonPrimitive?.contentOrNull?.let { msg = it }
+                    o["code"]?.jsonPrimitive?.contentOrNull?.let { code = it }
+                    data = o["data"]
+                } catch (_: Exception) {
+                }
+                throw ApiException(r.code, code, msg, data)
+            }
+        }
+
+    private fun imagePart(bytes: ByteArray): MultipartBody.Part =
+        MultipartBody.Part.createFormData("file", "face.jpg", bytes.toRequestBody("image/jpeg".toMediaType()))
+
     private inline fun <reified T> parse(text: String): T = AppJson.decodeFromString(text)
 
     private fun obj(vararg p: Pair<String, Any?>): JsonObject = buildJsonObject {
@@ -193,6 +219,22 @@ class Api(private val baseUrl: () -> String, private val token: () -> String?) {
 
     suspend fun login(login: String, password: String): LoginResp =
         parse(request("POST", "/auth/login", obj("login" to login, "password" to password, "client" to "mobile"), auth = false))
+
+    /** Yuz bilan kirish: JPEG rasm baytlari multipart "file" qismida yuboriladi. */
+    suspend fun faceLogin(imageBytes: ByteArray): LoginResp =
+        parse(multipart("/auth/face", listOf(imagePart(imageBytes))))
+
+    /** Yuz bilan qabul qilish: rasm + liniya identifikatori. */
+    suspend fun faceAccept(lineId: Long, imageBytes: ByteArray): LoginResp =
+        parse(
+            multipart(
+                "/handover/accept-face",
+                listOf(
+                    imagePart(imageBytes),
+                    MultipartBody.Part.createFormData("line_id", null, lineId.toString().toRequestBody(null)),
+                ),
+            ),
+        )
 
     suspend fun publicState(lineId: Long): PublicState = parse(request("GET", "/mobile/line-state?line_id=$lineId", auth = false))
     suspend fun state(lineId: Long): Snapshot = parse(request("GET", "/operator/state?line_id=$lineId"))

@@ -13,6 +13,7 @@ import (
 
 	"mes/internal/backup"
 	"mes/internal/config"
+	"mes/internal/faceclient"
 	"mes/internal/labelprint"
 	"mes/internal/live"
 	"mes/internal/opflow"
@@ -33,6 +34,7 @@ type Server struct {
 	Rep     *reports.Service
 	Tg      *telegram.Service
 	Backup  *backup.Service
+	Face    *faceclient.Client
 	Version string
 	Started time.Time
 }
@@ -40,7 +42,7 @@ type Server struct {
 func New(cfg *config.Config, pool *pgxpool.Pool, loc *time.Location, log zerolog.Logger) *Server {
 	ps := &printsvc.Service{DB: pool, Loc: loc, Log: log}
 	srv := &Server{Cfg: cfg, DB: pool, Loc: loc, Log: log, limiter: newLoginLimiter(), Print: ps,
-		Op: opflow.New(pool, loc, log, ps, cfg.PrintBatchMax)}
+		Op: opflow.New(pool, loc, log, ps, cfg.PrintBatchMax), Face: faceclient.New(cfg.FaceServiceURL)}
 	srv.Rep = &reports.Service{DB: pool, Loc: loc, Org: cfg.OrgName}
 	srv.Hub = live.NewHub(srv.liveBuild, time.Duration(cfg.DashboardRefreshSeconds)*time.Second, log)
 	srv.Tg = telegram.New(pool, loc, log, srv.Rep, cfg.TelegramBotToken, cfg.TelegramAPIURL)
@@ -64,10 +66,12 @@ func (s *Server) Router() *gin.Engine {
 
 	api := r.Group("/api")
 	api.POST("/auth/login", s.login)
+	api.POST("/auth/face", s.faceLogin) // mobil: yuz orqali avtorizatsiya (1:N)
 	api.POST("/mobile/settings", s.mobileSettings)
 	api.GET("/mobile/lines", s.metaLines) // sozlamalarda liniya tanlash uchun (parol saqlashda tekshiriladi)
 	api.GET("/mobile/line-state", s.mobileLineState)
 	api.POST("/handover/accept", s.handoverAccept)
+	api.POST("/handover/accept-face", s.handoverAcceptFace) // liniya qabul qilish: yuz orqali
 	api.POST("/handover/reject", s.handoverReject)
 
 	authed := api.Group("", s.authRequired())
@@ -88,6 +92,10 @@ func (s *Server) Router() *gin.Engine {
 	users.GET("/:id", s.requirePerm("users", viewLevel), s.userGet)
 	users.POST("", s.requirePerm("users", manageLevel), s.userCreate)
 	users.PUT("/:id", s.requirePerm("users", manageLevel), s.userUpdate)
+	// Yuz rasmlari (mobil yuz bilan kirish uchun, 1-5 ta)
+	users.GET("/:id/faces", s.requirePerm("users", viewLevel), s.userFacesList)
+	users.POST("/:id/faces", s.requirePerm("users", manageLevel), s.userFaceCreate)
+	users.DELETE("/:id/faces/:faceId", s.requirePerm("users", manageLevel), s.userFaceDelete)
 
 	// Liniyalar
 	lines := authed.Group("/lines")
